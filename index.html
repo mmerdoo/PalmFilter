@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Инверсия между пальцами двух рук</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: #1a1a1a;
+            color: white;
+            font-family: Arial, sans-serif;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+        
+        h1 {
+            font-size: 20px;
+            margin: 5px 0;
+            text-align: center;
+        }
+        
+        #mainContainer {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: flex-start;
+        }
+        
+        #container {
+            position: relative;
+            width: 640px;
+            height: 480px;
+            border: 2px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #000;
+        }
+        
+        #video {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            z-index: 1;
+        }
+        
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            z-index: 2;
+        }
+        
+        #controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #settings {
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 10px;
+            min-width: 200px;
+            max-width: 250px;
+            transition: all 0.3s;
+        }
+        
+        #settings.hidden {
+            opacity: 0;
+            pointer-events: none;
+            max-height: 0;
+            padding: 0;
+            margin: 0;
+            overflow: hidden;
+        }
+        
+        .setting-group {
+            margin-bottom: 15px;
+        }
+        
+        .setting-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+            color: #ccc;
+        }
+        
+        select {
+            width: 100%;
+            padding: 8px;
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            margin: 5px 0;
+        }
+        
+        button {
+            padding: 10px 20px;
+            font-size: 14px;
+            cursor: pointer;
+            border: none;
+            border-radius: 6px;
+            color: white;
+            font-weight: bold;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+        
+        .btn-group button {
+            flex: 1;
+            min-width: 80px;
+            padding: 8px 12px;
+            font-size: 12px;
+        }
+        
+        #toggleBtn { background: #4CAF50; }
+        #toggleBtn.paused { background: #f44336; }
+        #clearBtn { background: #ff9800; }
+        #mirrorBtn { background: #FF5722; }
+        #mirrorBtn.mirrored { background: #2196F3; }
+        #fullscreenBtn { background: #424242; }
+        
+        .location-btn {
+            background: #607D8B;
+        }
+        .location-btn.active {
+            background: #00BCD4;
+        }
+        
+        .blur-btn {
+            background: #455A64;
+        }
+        .blur-btn.active {
+            background: #9C27B0;
+        }
+        
+        button:hover {
+            transform: scale(1.05);
+        }
+        
+        #status {
+            margin-top: 10px;
+            padding: 8px 16px;
+            background: rgba(0,0,0,0.6);
+            border-radius: 20px;
+            font-size: 13px;
+            text-align: center;
+        }
+        
+        .value-display {
+            display: inline-block;
+            min-width: 30px;
+            text-align: right;
+        }
+        
+        /* Кнопка выхода из полноэкранного режима */
+        #exitFullscreenBtn {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.5);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 25px;
+            padding: 8px 16px;
+            font-size: 13px;
+            cursor: pointer;
+            z-index: 1000;
+            display: none;
+            backdrop-filter: blur(5px);
+            transition: all 0.3s;
+        }
+        
+        #exitFullscreenBtn:hover {
+            background: rgba(0, 0, 0, 0.7);
+            transform: scale(1.1);
+        }
+        
+        #exitFullscreenBtn.visible {
+            display: block;
+        }
+        
+        /* В полноэкранном режиме */
+        body.fullscreen {
+            padding: 0;
+            background: #000;
+            overflow: hidden;
+        }
+        
+        body.fullscreen h1,
+        body.fullscreen #controls,
+        body.fullscreen #settings,
+        body.fullscreen #status {
+            display: none;
+        }
+        
+        body.fullscreen #mainContainer {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        body.fullscreen #container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw !important;
+            height: 100vh !important;
+            border: none;
+            border-radius: 0;
+            background: #000;
+        }
+        
+        @media (max-width: 900px) {
+            #mainContainer {
+                flex-direction: column;
+                align-items: center;
+            }
+            #container {
+                width: 100%;
+                max-width: 640px;
+                height: auto;
+                aspect-ratio: 4/3;
+            }
+            #settings {
+                max-width: 100%;
+                width: 90%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <h1>🎨 Инверсия между пальцами двух рук</h1>
+    
+    <div id="mainContainer">
+        <div>
+            <div id="container">
+                <video id="video" autoplay playsinline></video>
+                <canvas id="canvas" width="640" height="480"></canvas>
+            </div>
+            
+            <div id="controls">
+                <button id="toggleBtn" onclick="toggleTracking()">⏸ Пауза</button>
+                <button id="clearBtn" onclick="clearCanvas()">🧹 Очистить</button>
+                <button id="mirrorBtn" onclick="toggleMirror()">🪞 Зеркало: ВЫКЛ</button>
+                <button id="fullscreenBtn" onclick="toggleFullscreen()">⛶ На весь экран</button>
+            </div>
+        </div>
+        
+        <div id="settings">
+            <h3 style="margin-top: 0;">🎛 Настройки эффектов</h3>
+            
+            <div class="setting-group">
+                <label>Режим эффекта:</label>
+                <select id="effectMode" onchange="updateSettings()">
+                    <option value="none" selected>❌ Не выбран</option>
+                    <option value="invert">🔄 Инверсия цветов</option>
+                    <option value="redBlue">🔴🔵 Красно-синий</option>
+                    <option value="grayscale">⬜ Ч/Б</option>
+                    <option value="sepia">🟤 Сепия</option>
+                    <option value="neon">💚 Неон</option>
+                    <option value="thermal">🌡 Тепловизор</option>
+                </select>
+            </div>
+            
+            <div class="setting-group">
+                <label>Применить эффект:</label>
+                <div class="btn-group">
+                    <button id="insideBtn" class="location-btn active" onclick="setEffectLocation('inside')">Внутри куба</button>
+                    <button id="outsideBtn" class="location-btn" onclick="setEffectLocation('outside')">Вне куба</button>
+                </div>
+            </div>
+            
+            <div class="setting-group">
+                <label>Сила эффекта: <span id="strengthValue" class="value-display">1.0</span></label>
+                <input type="range" id="effectStrength" min="0.1" max="1" step="0.1" value="1" oninput="updateStrengthValue()">
+            </div>
+            
+            <div class="setting-group">
+                <label>Размытие фона:</label>
+                <div class="btn-group">
+                    <button id="blurOffBtn" class="blur-btn active" onclick="setBlurMode('off')">Выкл</button>
+                    <button id="blurLowBtn" class="blur-btn" onclick="setBlurMode('low')">Слабое</button>
+                    <button id="blurHighBtn" class="blur-btn" onclick="setBlurMode('high')">Сильное</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="status">🔍 Ищу две руки...</div>
+    
+    <button id="exitFullscreenBtn" onclick="toggleFullscreen()">✕ Выйти</button>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const statusDiv = document.getElementById('status');
+        const toggleBtn = document.getElementById('toggleBtn');
+        const mirrorBtn = document.getElementById('mirrorBtn');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const settings = document.getElementById('settings');
+        const exitFullscreenBtn = document.getElementById('exitFullscreenBtn');
+        const container = document.getElementById('container');
+        
+        let tracking = true;
+        let mirrorCube = false;
+        let handPoints = [];
+        let blurMode = 'off';
+        let lastFrameTime = 0;
+        let isFullscreen = false;
+        
+        let settingsObj = {
+            effectMode: 'none',
+            effectLocation: 'inside',
+            effectStrength: 1.0
+        };
+        
+        const hands = new Hands({
+            locateFile: (file) => {
+                return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+            }
+        });
+        
+        hands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.5
+        });
+        
+        hands.onResults(onHandResults);
+        
+        const camera = new Camera(video, {
+            onFrame: async () => {
+                const now = Date.now();
+                if (now - lastFrameTime < 30) return;
+                lastFrameTime = now;
+                await hands.send({image: video});
+            },
+            width: 640,
+            height: 480
+        });
+        
+        camera.start();
+        
+        function getVideoRenderInfo() {
+            const containerWidth = container.clientWidth;
+            const containerHeight = container.clientHeight;
+            const videoWidth = video.videoWidth || 640;
+            const videoHeight = video.videoHeight || 480;
+            const videoAspect = videoWidth / videoHeight;
+            const containerAspect = containerWidth / containerHeight;
+            
+            let renderWidth, renderHeight, offsetX, offsetY;
+            
+            if (containerAspect > videoAspect) {
+                // Контейнер шире - чёрные полосы по бокам
+                renderHeight = containerHeight;
+                renderWidth = renderHeight * videoAspect;
+                offsetX = (containerWidth - renderWidth) / 2;
+                offsetY = 0;
+            } else {
+                // Контейнер выше - чёрные полосы сверху/снизу
+                renderWidth = containerWidth;
+                renderHeight = renderWidth / videoAspect;
+                offsetX = 0;
+                offsetY = (containerHeight - renderHeight) / 2;
+            }
+            
+            return {
+                width: Math.floor(renderWidth),
+                height: Math.floor(renderHeight),
+                x: Math.floor(offsetX),
+                y: Math.floor(offsetY)
+            };
+        }
+        
+        function updateCanvasSize() {
+            const info = getVideoRenderInfo();
+            canvas.width = info.width;
+            canvas.height = info.height;
+            canvas.style.width = info.width + 'px';
+            canvas.style.height = info.height + 'px';
+            canvas.style.left = info.x + 'px';
+            canvas.style.top = info.y + 'px';
+            canvas.style.transform = 'scaleX(-1)';
+        }
+        
+        function updateSettings() {
+            settingsObj.effectMode = document.getElementById('effectMode').value;
+        }
+        
+        function updateStrengthValue() {
+            settingsObj.effectStrength = parseFloat(document.getElementById('effectStrength').value);
+            document.getElementById('strengthValue').textContent = settingsObj.effectStrength.toFixed(1);
+        }
+        
+        function setEffectLocation(location) {
+            settingsObj.effectLocation = location;
+            document.getElementById('insideBtn').classList.toggle('active', location === 'inside');
+            document.getElementById('outsideBtn').classList.toggle('active', location === 'outside');
+        }
+        
+        function setBlurMode(mode) {
+            blurMode = mode;
+            document.getElementById('blurOffBtn').classList.toggle('active', mode === 'off');
+            document.getElementById('blurLowBtn').classList.toggle('active', mode === 'low');
+            document.getElementById('blurHighBtn').classList.toggle('active', mode === 'high');
+        }
+        
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.log('Ошибка полноэкранного режима:', err);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+        
+        document.addEventListener('fullscreenchange', () => {
+            if (document.fullscreenElement) {
+                isFullscreen = true;
+                document.body.classList.add('fullscreen');
+                exitFullscreenBtn.classList.add('visible');
+                fullscreenBtn.textContent = '⛶ Выйти из полного';
+                setTimeout(() => updateCanvasSize(), 200);
+            } else {
+                isFullscreen = false;
+                document.body.classList.remove('fullscreen');
+                exitFullscreenBtn.classList.remove('visible');
+                fullscreenBtn.textContent = '⛶ На весь экран';
+                setTimeout(() => updateCanvasSize(), 200);
+            }
+        });
+        
+        window.addEventListener('resize', () => updateCanvasSize());
+        
+        // Начальная установка
+        video.addEventListener('loadedmetadata', () => updateCanvasSize());
+        updateCanvasSize();
+        
+        let hideTimeout;
+        document.addEventListener('mousemove', () => {
+            if (isFullscreen) {
+                exitFullscreenBtn.style.opacity = '1';
+                clearTimeout(hideTimeout);
+                hideTimeout = setTimeout(() => {
+                    exitFullscreenBtn.style.opacity = '0.3';
+                }, 3000);
+            }
+        });
+        
+        function applyFastBlur(imageData, strength) {
+            const width = imageData.width;
+            const height = imageData.height;
+            
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = width;
+            tempCanvas.height = height;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.putImageData(imageData, 0, 0);
+            
+            const scale = Math.max(0.1, 1 - (strength * 0.1));
+            const smallW = Math.max(1, Math.floor(width * scale));
+            const smallH = Math.max(1, Math.floor(height * scale));
+            
+            const smallCanvas = document.createElement('canvas');
+            smallCanvas.width = smallW;
+            smallCanvas.height = smallH;
+            const smallCtx = smallCanvas.getContext('2d');
+            smallCtx.drawImage(tempCanvas, 0, 0, smallW, smallH);
+            
+            tempCtx.clearRect(0, 0, width, height);
+            tempCtx.drawImage(smallCanvas, 0, 0, width, height);
+            
+            return tempCtx.getImageData(0, 0, width, height);
+        }
+        
+        function getVideoFrame() {
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            // Рисуем видео без зеркалирования (canvas сам отзеркален через CSS)
+            tempCtx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            return tempCtx.getImageData(0, 0, canvas.width, canvas.height);
+        }
+        
+        function onHandResults(results) {
+            const videoFrame = getVideoFrame();
+            
+            if (settingsObj.effectMode === 'none' && blurMode === 'off') {
+                ctx.putImageData(videoFrame, 0, 0);
+                if (!tracking) return;
+            } else if (blurMode !== 'off') {
+                const blurStrength = blurMode === 'low' ? 3 : 6;
+                const blurred = applyFastBlur(videoFrame, blurStrength);
+                ctx.putImageData(blurred, 0, 0);
+            } else {
+                ctx.putImageData(videoFrame, 0, 0);
+            }
+            
+            if (!tracking) return;
+            
+            const landmarks = results.multiHandLandmarks;
+            const handedness = results.multiHandedness;
+            
+            handPoints = [];
+            
+            if (!landmarks || landmarks.length < 2) {
+                if (settingsObj.effectMode !== 'none' && settingsObj.effectLocation === 'outside') {
+                    ctx.putImageData(videoFrame, 0, 0);
+                }
+                return;
+            }
+            
+            for (let i = 0; i < landmarks.length; i++) {
+                const handLandmarks = landmarks[i];
+                const handLabel = handedness[i].label;
+                
+                const thumb = handLandmarks[4];
+                const index = handLandmarks[8];
+                
+                // Зеркалим координаты так как canvas отзеркален
+                const thumbX = (1 - thumb.x) * canvas.width;
+                const thumbY = thumb.y * canvas.height;
+                const indexX = (1 - index.x) * canvas.width;
+                const indexY = index.y * canvas.height;
+                
+                const origThumbX = thumb.x * canvas.width;
+                const origThumbY = thumb.y * canvas.height;
+                const origIndexX = index.x * canvas.width;
+                const origIndexY = index.y * canvas.height;
+                
+                handPoints.push({
+                    hand: handLabel,
+                    thumb: {x: thumbX, y: thumbY},
+                    index: {x: indexX, y: indexY},
+                    originalThumb: {x: origThumbX, y: origThumbY},
+                    originalIndex: {x: origIndexX, y: origIndexY}
+                });
+            }
+            
+            if (handPoints.length === 2) {
+                let orderedPoints;
+                
+                if (mirrorCube) {
+                    orderedPoints = getOrderedPoints(
+                        handPoints[0].thumb, handPoints[0].index,
+                        handPoints[1].thumb, handPoints[1].index
+                    );
+                } else {
+                    orderedPoints = getOrderedPoints(
+                        handPoints[0].originalThumb, handPoints[0].originalIndex,
+                        handPoints[1].originalThumb, handPoints[1].originalIndex
+                    );
+                }
+                
+                const [p1, p2, p3, p4] = orderedPoints;
+                
+                if (settingsObj.effectMode !== 'none') {
+                    if (settingsObj.effectLocation === 'inside') {
+                        applyEffectInside(p1, p2, p3, p4, videoFrame);
+                    } else if (settingsObj.effectLocation === 'outside') {
+                        applyEffectOutside(p1, p2, p3, p4, videoFrame);
+                    }
+                }
+                
+                drawAllPoints(mirrorCube);
+                drawConnectionLines(mirrorCube);
+                drawQuadrilateralOutline(p1, p2, p3, p4);
+            }
+        }
+        
+        function applyEffectInside(p1, p2, p3, p4, videoFrame) {
+            const maskCanvas = document.createElement('canvas');
+            maskCanvas.width = canvas.width;
+            maskCanvas.height = canvas.height;
+            const maskCtx = maskCanvas.getContext('2d');
+            
+            maskCtx.beginPath();
+            maskCtx.moveTo(p1.x, p1.y);
+            maskCtx.lineTo(p2.x, p2.y);
+            maskCtx.lineTo(p3.x, p3.y);
+            maskCtx.lineTo(p4.x, p4.y);
+            maskCtx.closePath();
+            maskCtx.fillStyle = 'white';
+            maskCtx.fill();
+            
+            const maskData = maskCtx.getImageData(0, 0, canvas.width, canvas.height);
+            const mask = maskData.data;
+            
+            const currentData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const currentPixels = currentData.data;
+            
+            const resultData = new Uint8ClampedArray(currentPixels);
+            
+            for (let i = 0; i < resultData.length; i += 4) {
+                if (mask[i] > 128) {
+                    let r = videoFrame.data[i];
+                    let g = videoFrame.data[i + 1];
+                    let b = videoFrame.data[i + 2];
+                    
+                    const effectResult = applyEffect(r, g, b);
+                    r = effectResult.r;
+                    g = effectResult.g;
+                    b = effectResult.b;
+                    
+                    const strength = settingsObj.effectStrength;
+                    resultData[i] = videoFrame.data[i] * (1 - strength) + r * strength;
+                    resultData[i + 1] = videoFrame.data[i + 1] * (1 - strength) + g * strength;
+                    resultData[i + 2] = videoFrame.data[i + 2] * (1 - strength) + b * strength;
+                }
+            }
+            
+            ctx.putImageData(new ImageData(resultData, canvas.width, canvas.height), 0, 0);
+        }
+        
+        function applyEffectOutside(p1, p2, p3, p4, videoFrame) {
+            const maskCanvas = document.createElement('canvas');
+            maskCanvas.width = canvas.width;
+            maskCanvas.height = canvas.height;
+            const maskCtx = maskCanvas.getContext('2d');
+            
+            maskCtx.beginPath();
+            maskCtx.moveTo(p1.x, p1.y);
+            maskCtx.lineTo(p2.x, p2.y);
+            maskCtx.lineTo(p3.x, p3.y);
+            maskCtx.lineTo(p4.x, p4.y);
+            maskCtx.closePath();
+            maskCtx.fillStyle = 'white';
+            maskCtx.fill();
+            
+            const maskData = maskCtx.getImageData(0, 0, canvas.width, canvas.height);
+            const mask = maskData.data;
+            
+            const currentData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const currentPixels = currentData.data;
+            
+            const resultData = new Uint8ClampedArray(currentPixels);
+            
+            for (let i = 0; i < resultData.length; i += 4) {
+                if (mask[i] <= 128) {
+                    let r = currentPixels[i];
+                    let g = currentPixels[i + 1];
+                    let b = currentPixels[i + 2];
+                    
+                    const effectResult = applyEffect(r, g, b);
+                    r = effectResult.r;
+                    g = effectResult.g;
+                    b = effectResult.b;
+                    
+                    const strength = settingsObj.effectStrength;
+                    resultData[i] = currentPixels[i] * (1 - strength) + r * strength;
+                    resultData[i + 1] = currentPixels[i + 1] * (1 - strength) + g * strength;
+                    resultData[i + 2] = currentPixels[i + 2] * (1 - strength) + b * strength;
+                } else {
+                    resultData[i] = videoFrame.data[i];
+                    resultData[i + 1] = videoFrame.data[i + 1];
+                    resultData[i + 2] = videoFrame.data[i + 2];
+                }
+            }
+            
+            ctx.putImageData(new ImageData(resultData, canvas.width, canvas.height), 0, 0);
+        }
+        
+        function applyEffect(r, g, b) {
+            switch(settingsObj.effectMode) {
+                case 'none': return {r, g, b};
+                case 'invert': return {r: 255 - r, g: 255 - g, b: 255 - b};
+                case 'redBlue': return {r: b, g: g, b: r};
+                case 'grayscale':
+                    const avg = (r + g + b) / 3;
+                    return {r: avg, g: avg, b: avg};
+                case 'sepia':
+                    return {
+                        r: Math.min(255, (r * 0.393) + (g * 0.769) + (b * 0.189)),
+                        g: Math.min(255, (r * 0.349) + (g * 0.686) + (b * 0.168)),
+                        b: Math.min(255, (r * 0.272) + (g * 0.534) + (b * 0.131))
+                    };
+                case 'neon':
+                    return {
+                        r: Math.min(255, r * 2),
+                        g: Math.min(255, g * 2),
+                        b: Math.min(255, b * 0.5)
+                    };
+                case 'thermal':
+                    const intensity = (r + g + b) / 3;
+                    if (intensity > 200) return {r: 255, g: 0, b: 0};
+                    if (intensity > 150) return {r: 255, g: 128, b: 0};
+                    if (intensity > 100) return {r: 0, g: 255, b: 0};
+                    if (intensity > 50) return {r: 0, g: 0, b: 255};
+                    return {r: 0, g: 0, b: 128};
+            }
+        }
+        
+        function getOrderedPoints(thumb1, index1, thumb2, index2) {
+            const center1 = {x: (thumb1.x + index1.x) / 2, y: (thumb1.y + index1.y) / 2};
+            const center2 = {x: (thumb2.x + index2.x) / 2, y: (thumb2.y + index2.y) / 2};
+            
+            const leftHand = center1.x < center2.x ? 
+                {thumb: thumb1, index: index1} : {thumb: thumb2, index: index2};
+            const rightHand = center1.x < center2.x ? 
+                {thumb: thumb2, index: index2} : {thumb: thumb1, index: index1};
+            
+            const leftTop = leftHand.thumb.y < leftHand.index.y ? leftHand.thumb : leftHand.index;
+            const leftBottom = leftHand.thumb.y < leftHand.index.y ? leftHand.index : leftHand.thumb;
+            const rightTop = rightHand.thumb.y < rightHand.index.y ? rightHand.thumb : rightHand.index;
+            const rightBottom = rightHand.thumb.y < rightHand.index.y ? rightHand.index : rightHand.thumb;
+            
+            return [leftTop, rightTop, rightBottom, leftBottom];
+        }
+        
+        function drawAllPoints(useMirrored) {
+            handPoints.forEach(hand => {
+                let thumb, index;
+                if (useMirrored) {
+                    thumb = hand.thumb;
+                    index = hand.index;
+                } else {
+                    thumb = hand.originalThumb;
+                    index = hand.originalIndex;
+                }
+                drawFingerPoint(thumb.x, thumb.y, '#FFD700', 'Б');
+                drawFingerPoint(index.x, index.y, '#00BFFF', 'У');
+            });
+        }
+        
+        function drawFingerPoint(x, y, color, label) {
+            ctx.beginPath();
+            ctx.arc(x, y, 8, 0, 2 * Math.PI);
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 12px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, x, y);
+        }
+        
+        function drawConnectionLines(useMirrored) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 3]);
+            
+            handPoints.forEach(hand => {
+                let thumb, index;
+                if (useMirrored) {
+                    thumb = hand.thumb;
+                    index = hand.index;
+                } else {
+                    thumb = hand.originalThumb;
+                    index = hand.originalIndex;
+                }
+                ctx.beginPath();
+                ctx.moveTo(thumb.x, thumb.y);
+                ctx.lineTo(index.x, index.y);
+                ctx.stroke();
+            });
+            ctx.setLineDash([]);
+        }
+        
+        function drawQuadrilateralOutline(p1, p2, p3, p4) {
+            ctx.strokeStyle = 'rgba(0, 255, 0, 0.8)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([8, 4]);
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.lineTo(p3.x, p3.y);
+            ctx.lineTo(p4.x, p4.y);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        
+        function toggleMirror() {
+            mirrorCube = !mirrorCube;
+            mirrorBtn.textContent = mirrorCube ? '🪞 Зеркало: ВКЛ' : '🪞 Зеркало: ВЫКЛ';
+            mirrorBtn.classList.toggle('mirrored', mirrorCube);
+        }
+        
+        function toggleTracking() {
+            tracking = !tracking;
+            toggleBtn.textContent = tracking ? '⏸ Пауза' : '▶ Продолжить';
+            toggleBtn.classList.toggle('paused', !tracking);
+        }
+        
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        
+        video.addEventListener('error', (e) => {
+            console.error('Ошибка камеры:', e);
+            statusDiv.textContent = '❌ Ошибка: Не удалось получить доступ к камере';
+        });
+    </script>
+</body>
+</html>
